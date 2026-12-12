@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ChatDeck.Tests/ChatDeck.Tests.csproj" />
+  <Project Path="ChatDeck/ChatDeck.csproj" />
+</Solution>

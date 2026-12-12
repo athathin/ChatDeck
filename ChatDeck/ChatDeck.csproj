@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net10.0-windows</TargetFramework>
+		<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+		<SelfContained>false</SelfContained>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<UseWPF>true</UseWPF>
+		<!-- WinForms only for the tray icon (NotifyIcon) -->
+		<UseWindowsForms>true</UseWindowsForms>
+		<ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+		<StartupObject>ChatDeck.Program</StartupObject>
+		<Version>0.1.0</Version>
+		<PublishSingleFile>true</PublishSingleFile>
+		<IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+		<DebugType Condition="'$(Configuration)'=='Release'">none</DebugType>
+		<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<!-- keeps WinForms' type names (MessageBox, Application, ...) from clashing with WPF's -->
+		<Using Remove="System.Windows.Forms" />
+		<Using Remove="System.Drawing" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Resource Include="Assets\icon.ico" />
+		<Resource Include="Assets\icon-256.png" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="ChatDeck.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <PackageReference Include="NAudio" Version="3.3.0" />
+	  <PackageReference Include="PdfPig" Version="0.1.16" />
+	  <PackageReference Include="Whisper.net" Version="1.9.1" />
+	  <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+	</ItemGroup>
+
+	<!-- Whisper.net looks for its native libraries in runtimes\win-x64 next to the exe: keep them out of the single-file bundle -->
+	<Target Name="KeepWhisperNativeOutside" AfterTargets="ComputeResolvedFilesToPublishList">
+		<ItemGroup>
+			<ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').StartsWith('runtimes/win-x64/'))" ExcludeFromSingleFile="true" />
+		</ItemGroup>
+	</Target>
+
+</Project>
