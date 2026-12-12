@@ -47,6 +47,7 @@ jobs:
           if ($released -and "$env:COMMIT_MESSAGE".Contains('[replace release]')) {
             gh release delete $tag --yes --cleanup-tag
             if ($LASTEXITCODE -ne 0) { throw "The release $tag could not be removed to be replaced." }
+            git tag -d $tag   # (the checkout still has it; the new release makes it again on this commit)
             $released = $false
           }
           "released=$released".ToLower() >> $env:GITHUB_OUTPUT
@@ -94,7 +95,7 @@ jobs:
         run: |
           gh release create "v${{ steps.version.outputs.version }}" `
             "out/$env:APP-win-x64.exe#$env:APP for 64-bit Windows" `
-            --title "$env:APP ${{ steps.version.outputs.version }}" --notes-file release-notes.md --latest
+            --title "$env:APP ${{ steps.version.outputs.version }}" --notes-file release-notes.md --latest --target $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { throw 'The release could not be created.' }
 
       - name: Remove the files of older releases
