@@ -3,6 +3,15 @@
 What changed in each version of ChatDeck. The newest version is always on the
 [releases page](https://github.com/athathin/ChatDeck/releases/latest), and ChatDeck installs it by itself (Settings › Updates).
 
+## 0.1.3 (13 Dec 2026)
+
+Bug fixes:
+- Updates and release notes work even when GitHub's limit is reached. GitHub answers the Deck apps' questions only 60
+  times an hour per PC, for all of them together; after that ChatDeck said "GitHub couldn't be reached" and the release notes
+  couldn't be read. It now reads the newest version from GitHub's release page and the notes from the changelog, which
+  have no such limit.
+- No more build warnings from the tray menu code.
+
 ## 0.1.2 (13 Dec 2026)
 
 Bug fixes:

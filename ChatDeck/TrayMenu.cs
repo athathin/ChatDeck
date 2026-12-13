@@ -109,7 +109,7 @@ internal static class TrayMenu
         {
             if (!e.Item.Selected || !e.Item.Enabled) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new Rectangle(Inset - e.Item.Bounds.X, 1, e.ToolStrip.Width - 2 * Inset, e.Item.Height - 2);
+            var r = new Rectangle(Inset - e.Item.Bounds.X, 1, (e.ToolStrip?.Width ?? e.Item.Width) - 2 * Inset, e.Item.Height - 2);
             using var path = Rounded(r, 6);
             using var brush = new SolidBrush(Hover);
             e.Graphics.FillPath(brush, path);
@@ -120,7 +120,7 @@ internal static class TrayMenu
             using var pen = new Pen(Line);
             var y = e.Item.Height / 2;
             var left = Inset + 6 - e.Item.Bounds.X;
-            e.Graphics.DrawLine(pen, left, y, left + e.ToolStrip.Width - 2 * (Inset + 6), y);
+            e.Graphics.DrawLine(pen, left, y, left + (e.ToolStrip?.Width ?? e.Item.Width) - 2 * (Inset + 6), y);
         }
 
         protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)

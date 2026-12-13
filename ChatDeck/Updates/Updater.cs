@@ -178,7 +178,7 @@ public static class Updater
             using var cancel = new CancellationTokenSource(timeout);
             using var response = await Http.GetAsync($"https://api.github.com/repos/{_repo}/releases/latest", cancel.Token);
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return new CheckResult(null, false);   // no release yet
-            if (!response.IsSuccessStatusCode) return new CheckResult(null, true);
+            if (!response.IsSuccessStatusCode) return await CheckWithoutApiAsync(cancel.Token);
 
             using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancel.Token), cancellationToken: cancel.Token);
             var root = json.RootElement;
@@ -216,10 +216,63 @@ public static class Updater
         {
             using var cancel = new CancellationTokenSource(timeout);
             using var response = await Http.GetAsync($"https://api.github.com/repos/{_repo}/releases/tags/v{CurrentVersionText}", cancel.Token);
-            if (!response.IsSuccessStatusCode) return null;
+            if (!response.IsSuccessStatusCode)
+                return await ChangelogNotesAsync(CurrentVersionText, cancel.Token) is { } notes ? (notes, null) : null;
             using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancel.Token), cancellationToken: cancel.Token);
             var root = json.RootElement;
             return (root.TryGetProperty("body", out var body) ? body.GetString() : null, PublishedDate(root));
+        }
+        catch { return null; }
+    }
+
+    // ---------- without GitHub's API ----------
+    // The API answers 60 questions an hour per PC, for all the Deck apps together (and AppDeck); after that it says 403 until
+    // the hour is over. The release pages, downloads and files of github.com have no such limit, so a check goes on there.
+
+    private static readonly HttpClient Pages = CreatePagesClient();
+
+    private static HttpClient CreatePagesClient()
+    {
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(1) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Deck-Updater");
+        return client;
+    }
+
+    /// <summary>
+    /// The newest release from github.com/…/releases/latest (it redirects to the release's tag) and its notes from the
+    /// project's CHANGELOG.md (the release notes are made from it). No size or checksum here: the download is checked against
+    /// the size the download itself announces.
+    /// </summary>
+    private static async Task<CheckResult> CheckWithoutApiAsync(CancellationToken cancel)
+    {
+        try
+        {
+            using var response = await Pages.GetAsync($"https://github.com/{_repo}/releases/latest", cancel);
+            var location = response.Headers.Location?.ToString() ?? "";
+            var at = location.LastIndexOf("/releases/tag/", StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return new CheckResult(null, response.StatusCode != System.Net.HttpStatusCode.NotFound);
+            var tag = Uri.UnescapeDataString(location[(at + "/releases/tag/".Length)..]);
+            if (!IsUpdate(tag, CurrentVersion, out var latest)) return new CheckResult(null, false);
+            if (LoadState().SkipVersion == VersionText(latest)) return new CheckResult(null, false);
+            var notes = await ChangelogNotesAsync(VersionText(latest), cancel);
+            if (notes is { Length: > 3000 }) notes = notes[..3000] + "…";
+            return new CheckResult(new Update(latest, $"https://github.com/{_repo}/releases/download/{Uri.EscapeDataString(tag)}/{AssetName}", 0, null, notes, null), false);
+        }
+        catch
+        {
+            return new CheckResult(null, true);
+        }
+    }
+
+    /// <summary>A version's section of the project's CHANGELOG.md on GitHub; null when it can't be read.</summary>
+    private static async Task<string?> ChangelogNotesAsync(string version, CancellationToken cancel)
+    {
+        try
+        {
+            var text = (await Pages.GetStringAsync($"https://raw.githubusercontent.com/{_repo}/HEAD/CHANGELOG.md", cancel)).Replace("\r\n", "\n");
+            var section = System.Text.RegularExpressions.Regex.Match(text,
+                $@"(?ms)^## {System.Text.RegularExpressions.Regex.Escape(version)}\b[^\n]*\n(.*?)(?=^## |\z)");
+            return section.Success && section.Groups[1].Value.Trim() is { Length: > 0 } notes ? notes : null;
         }
         catch { return null; }
     }
@@ -240,9 +293,11 @@ public static class Updater
         var backup = exe + ".old";
         try
         {
+            var size = update.Size;
             using (var response = await Http.GetAsync(update.Url, HttpCompletionOption.ResponseHeadersRead))
             {
                 response.EnsureSuccessStatusCode();
+                if (size <= 0) size = response.Content.Headers.ContentLength ?? 0;   // a check without the API doesn't know it
                 await using var source = await response.Content.ReadAsStreamAsync();
                 await using var target = File.Create(download);
                 var buffer = new byte[128 * 1024];
@@ -252,11 +307,11 @@ public static class Updater
                 {
                     await target.WriteAsync(buffer.AsMemory(0, read));
                     done += read;
-                    if (update.Size > 0) progress?.Report((double)done / update.Size);
+                    if (size > 0) progress?.Report((double)done / size);
                 }
             }
 
-            if (new FileInfo(download).Length != update.Size) throw new IOException("The download is incomplete.");
+            if (size <= 0 || new FileInfo(download).Length != size) throw new IOException("The download is incomplete.");
             if (update.Sha256 is not null)
             {
                 await using var file = File.OpenRead(download);
