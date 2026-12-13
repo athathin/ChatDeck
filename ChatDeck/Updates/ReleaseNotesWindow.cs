@@ -58,8 +58,8 @@ public sealed class ReleaseNotesWindow : Window
         // ---- the top: title and ✕ ----
         var close = new Button
         {
-            Content = new TextBlock { Text = "\uE711", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 15, Foreground = palette.TextMuted },
-            Width = 34, Height = 34, Cursor = Cursors.Hand, Focusable = false, ToolTip = "Close",
+            Content = new TextBlock { Text = "\uE711", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 15, Foreground = palette.TextMuted },
+            Width = 34, Height = 34, Padding = new Thickness(0), Cursor = Cursors.Hand, Focusable = false, ToolTip = "Close",
             Template = FlatButton(Brushes.Transparent, new CornerRadius(6))
         };
         close.Click += (_, _) => Close();
@@ -188,7 +188,7 @@ public sealed class ReleaseNotesWindow : Window
     {
         var check = new TextBlock
         {
-            Text = "\uE73E", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 11, Foreground = _p.AccentText,
+            Text = "\uE73E", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, Foreground = _p.AccentText,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Hidden
         };
         var box = new Border
