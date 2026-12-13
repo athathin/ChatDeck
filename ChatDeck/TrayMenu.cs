@@ -69,24 +69,31 @@ internal static class TrayMenu
         var height = menu.Padding.Vertical + 2;
         foreach (Forms.ToolStripItem item in menu.Items)
         {
+            if (item is GlyphItem g) g.Wide = 0; // measured afresh each time (Fit runs again when an item's text changes)
             var size = item.GetPreferredSize(Size.Empty);
-            width = Math.Max(width, size.Width);
+            if (item is GlyphItem) width = Math.Max(width, size.Width);
             height += size.Height + item.Margin.Vertical;
         }
+        // every item spans the whole menu: Windows lays items out from x=0 but separators from x=2, so the renderer
+        // places highlights and lines by the menu's edges (Inset), not the item's, and they all line up
+        var full = width + menu.Padding.Horizontal;
         foreach (Forms.ToolStripItem item in menu.Items)
         {
-            if (item is GlyphItem glyph) glyph.Wide = width;
+            if (item is GlyphItem glyph) glyph.Wide = full;
             else
             {
                 item.AutoSize = false;
-                item.Width = width;
+                item.Width = full;
             }
         }
         // exactly the items plus the padding (the 1-pixel border is drawn over the padding), so no gap on the right
         menu.AutoSize = false;
-        menu.Size = new Size(width + menu.Padding.Horizontal, height);
+        menu.Size = new Size(full, height);
         menu.PerformLayout();
     }
+
+    /// <summary>Gap between the menu's edge and a highlight, the same on both sides.</summary>
+    private const int Inset = 5;
 
     private sealed class Renderer : Forms.ToolStripRenderer
     {
@@ -102,7 +109,7 @@ internal static class TrayMenu
         {
             if (!e.Item.Selected || !e.Item.Enabled) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new Rectangle(2, 1, e.Item.Width - 4, e.Item.Height - 2);
+            var r = new Rectangle(Inset - e.Item.Bounds.X, 1, e.ToolStrip.Width - 2 * Inset, e.Item.Height - 2);
             using var path = Rounded(r, 6);
             using var brush = new SolidBrush(Hover);
             e.Graphics.FillPath(brush, path);
@@ -112,7 +119,8 @@ internal static class TrayMenu
         {
             using var pen = new Pen(Line);
             var y = e.Item.Height / 2;
-            e.Graphics.DrawLine(pen, 8, y, e.Item.Width - 8, y);
+            var left = Inset + 6 - e.Item.Bounds.X;
+            e.Graphics.DrawLine(pen, left, y, left + e.ToolStrip.Width - 2 * (Inset + 6), y);
         }
 
         protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
