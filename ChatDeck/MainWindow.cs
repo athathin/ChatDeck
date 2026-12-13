@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using ChatDeck.Services;
+using K = DeckUpdates.SettingsKit;
 
 namespace ChatDeck;
 
@@ -508,104 +509,23 @@ internal sealed partial class MainWindow : Window
         _right.Children.Add(page);
     }
 
-    private void ShowSettings()
+    /// <summary>The settings window (the same in every Deck app), on <paramref name="section"/> or the last one used.</summary>
+    private void ShowSettings() => ShowSettings(null);
+
+    private void ShowSettings(string? section) => DeckUpdates.SettingsKit.Show(this, section,
+        new DeckUpdates.SettingsSection("General", "\uE713", GeneralSettings),
+        new DeckUpdates.SettingsSection("Chat", "\uE8BD", ChatSettings),
+        new DeckUpdates.SettingsSection("Ollama", "\uE950", OllamaSettings),
+        new DeckUpdates.SettingsSection("Talking", "\uE720", () => K.Stack(K.Heading("Talking", first: true),
+            K.Card("Speech to text", "The microphone button in the message box (or Ctrl+Shift+M) listens until you press it again, then writes what you said into the box. Whisper does it on this PC's processor, in any language.", VoiceSettings()))),
+        new DeckUpdates.SettingsSection("Code mode", "\uE943", CodeSettings));
+
+    /// <summary>Dialogs opened from the settings sit on the settings window.</summary>
+    private Window SettingsOwner => DeckUpdates.SettingsKit.Open ?? this;
+
+    private UIElement GeneralSettings()
     {
-
-        var page = new StackPanel { Margin = new Thickness(36, 28, 36, 36), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
-        page.Children.Add(new TextBlock { Text = "Settings", FontSize = 24, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 18) });
         var s = Store.Current;
-
-        // Ollama
-        var url = new TextBox { Text = s.OllamaUrl, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
-        AutomationName(url, "Ollama address");
-        var check = new Button { Content = "Check", Margin = new Thickness(8, 0, 0, 0) };
-        var checkResult = Muted("", 12.5, new Thickness(12, 0, 0, 0));
-        checkResult.VerticalAlignment = VerticalAlignment.Center;
-        check.Click += async (_, _) =>
-        {
-            var value = url.Text.Trim();
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
-            {
-                checkResult.Text = "That isn't a web address (like http://localhost:11434).";
-                return;
-            }
-            Store.Update(x => x.OllamaUrl = value);
-            checkResult.Text = "Checking…";
-            var version = await Ollama.VersionAsync();
-            checkResult.Text = version is null ? "Nothing answers there." : $"Ollama {version} answers.";
-            if (version is not null) await RefreshModelsAsync();
-        };
-        var urlRow = new StackPanel { Orientation = Orientation.Horizontal };
-        urlRow.Children.Add(url);
-        urlRow.Children.Add(check);
-        urlRow.Children.Add(checkResult);
-        page.Children.Add(Card("Updates", "New versions of ChatDeck, from its GitHub page.", DeckUpdates.UpdatesPanel.Create(this)));
-        page.Children.Add(Card("Ollama", "Where ChatDeck finds Ollama. Leave it as it is unless Ollama runs on another PC.", urlRow));
-
-        // chatting
-        var think = Switch("Let models think before answering", s.Think, v => Store.Update(x => x.Think = v));
-        var titles = Switch("Let the model name new chats", s.AutoTitle, v => Store.Update(x => x.AutoTitle = v));
-        titles.Margin = new Thickness(0, 10, 0, 0);
-        var toolSwitch = Switch("Let models use tools (calculator, date and time, Library search)", s.Tools, v => Store.Update(x => x.Tools = v));
-        toolSwitch.Margin = new Thickness(0, 10, 0, 0);
-        var pcSwitch = Switch("Let models use this PC (files, programs, commands)", s.PcAccess, v => Store.Update(x => x.PcAccess = v));
-        pcSwitch.Margin = new Thickness(36, 10, 0, 0);
-        var chatting = new StackPanel();
-        chatting.Children.Add(think);
-        chatting.Children.Add(titles);
-        chatting.Children.Add(toolSwitch);
-        chatting.Children.Add(pcSwitch);
-        page.Children.Add(Card("Chat", "Models that can think (like qwen3) first reason it through: slower, often better. Their thinking is folded away under each answer. You can also switch it with the Think button in the message box. After the first answer, the model can give the chat a short name (a second or two). Models that can use tools (like qwen3) work out sums with a calculator instead of guessing, know today's date, and can search the Library. With this PC on, they can also look through your folders and files, see what's running, and, after you allow it each time, write or move files, put things in the Recycle Bin, run commands and open programs.", chatting));
-
-        // instructions and presets
-        var mine = new TextBox { Text = s.Instructions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80, MaxHeight = 200, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        AutomationName(mine, "Your instructions");
-        mine.LostKeyboardFocus += (_, _) => Store.Update(x => x.Instructions = mine.Text.Trim());
-        page.Children.Add(Card("Your instructions", "Every chat gets these first: things about you, or how you like answers (\"I'm a C# developer\", \"answer in British English\"). Leave it empty for none.", mine));
-
-        var presets = new StackPanel();
-        void FillPresets()
-        {
-            presets.Children.Clear();
-            foreach (var preset in Store.Current.Presets)
-            {
-                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-                var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                var edit = SmallButton("Edit", "Edit preset " + preset.Name);
-                var name = preset.Name;
-                edit.Click += (_, _) =>
-                {
-                    if (PresetDialog.Edit(this, name) is not { } saved) return;
-                    // the open chat (a copy) follows a renamed preset too
-                    if (_preset == name) _preset = saved;
-                    if (_chat?.Preset == name) _chat.Preset = saved;
-                    FillPresets();
-                };
-                var delete = SmallButton("Delete", "Delete preset " + preset.Name);
-                delete.Click += (_, _) =>
-                {
-                    if (!Dialog.Confirm(this, "Delete this preset?", $"\"{name}\" will be gone. Chats that used it answer without a preset.", "Delete")) return;
-                    Store.Update(x => x.Presets.RemoveAll(p => p.Name == name));
-                    FillPresets();
-                };
-                buttons.Children.Add(edit);
-                buttons.Children.Add(delete);
-                DockPanel.SetDock(buttons, Dock.Right);
-                row.Children.Add(buttons);
-                var text = new StackPanel();
-                text.Children.Add(new TextBlock { Text = preset.Name, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
-                text.Children.Add(new TextBlock { Text = preset.Instructions.Split('\n')[0], FontSize = 12.5, Foreground = R("Muted"), TextTrimming = TextTrimming.CharacterEllipsis });
-                row.Children.Add(text);
-                presets.Children.Add(row);
-            }
-            var add = new Button { Content = "Add a preset", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
-            AutomationName(add, "Add a preset");
-            add.Click += (_, _) => { if (PresetDialog.Edit(this, null) is not null) FillPresets(); };
-            presets.Children.Add(add);
-        }
-        FillPresets();
-        page.Children.Add(Card("Presets", "Instructions with a name, picked per chat with the Preset button in the message box.", presets));
-
         // quick ask
         var keyNote = Muted("", 12.5, new Thickness(0, 8, 0, 0));
         void ShowKeyState(string name)
@@ -629,12 +549,104 @@ internal sealed partial class MainWindow : Window
         var quick = new StackPanel();
         quick.Children.Add(key);
         quick.Children.Add(keyNote);
-        page.Children.Add(Card("Quick ask", "A small box over any app for a quick question: Enter asks, Esc closes, Ctrl+Enter keeps it as a chat. It answers without thinking, for speed, and nothing is saved unless you keep it.", quick));
+        var data = K.CardButton("Open the data folder", () => { try { Process.Start(new ProcessStartInfo(Paths.Data) { UseShellExecute = true }); } catch (Exception e) { Log.Write(e, "Open data folder"); } });
+        return K.Stack(
+            K.Heading("Starting ChatDeck", first: true),
+            K.Switch("Start ChatDeck with Windows (in the tray)", null, App.StartsWithWindows, v => App.StartsWithWindows = v),
+            K.Heading("Quick ask"),
+            K.Card("Quick ask key", "A small box over any app for a quick question: Enter asks, Esc closes, Ctrl+Enter keeps it as a chat. It answers without thinking, for speed, and nothing is saved unless you keep it.", quick),
+            K.Heading("Your chats"),
+            K.Card("Data folder", "Chats are saved as files in ChatDeck's data folder. Nothing is sent anywhere.", null, data));
+    }
 
-        // talking
-        page.Children.Add(Card("Talking", "The microphone button in the message box (or Ctrl+Shift+M) listens until you press it again, then writes what you said into the box. Whisper does it on this PC's processor, in any language.", VoiceSettings()));
+    private UIElement ChatSettings()
+    {
+        var s = Store.Current;
+        var mine = new TextBox { Text = s.Instructions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80, MaxHeight = 200, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        AutomationName(mine, "Your instructions");
+        mine.SetResourceReference(BackgroundProperty, "Bg");
+        mine.LostKeyboardFocus += (_, _) => Store.Update(x => x.Instructions = mine.Text.Trim());
+        var presets = new StackPanel();
+        void FillPresets()
+        {
+            presets.Children.Clear();
+            foreach (var preset in Store.Current.Presets)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+                var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var edit = SmallButton("Edit", "Edit preset " + preset.Name);
+                var name = preset.Name;
+                edit.Click += (_, _) =>
+                {
+                    if (PresetDialog.Edit(SettingsOwner, name) is not { } saved) return;
+                    // the open chat (a copy) follows a renamed preset too
+                    if (_preset == name) _preset = saved;
+                    if (_chat?.Preset == name) _chat.Preset = saved;
+                    FillPresets();
+                };
+                var delete = SmallButton("Delete", "Delete preset " + preset.Name);
+                delete.Click += (_, _) =>
+                {
+                    if (!Dialog.Confirm(SettingsOwner, "Delete this preset?", $"\"{name}\" will be gone. Chats that used it answer without a preset.", "Delete")) return;
+                    Store.Update(x => x.Presets.RemoveAll(p => p.Name == name));
+                    FillPresets();
+                };
+                buttons.Children.Add(edit);
+                buttons.Children.Add(delete);
+                DockPanel.SetDock(buttons, Dock.Right);
+                row.Children.Add(buttons);
+                var text = new StackPanel();
+                text.Children.Add(new TextBlock { Text = preset.Name, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+                text.Children.Add(new TextBlock { Text = preset.Instructions.Split('\n')[0], FontSize = 12.5, Foreground = R("Muted"), TextTrimming = TextTrimming.CharacterEllipsis });
+                row.Children.Add(text);
+                presets.Children.Add(row);
+            }
+            var add = new Button { Content = "Add a preset", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+            AutomationName(add, "Add a preset");
+            add.Click += (_, _) => { if (PresetDialog.Edit(SettingsOwner, null) is not null) FillPresets(); };
+            presets.Children.Add(add);
+        }
+        FillPresets();
+        return K.Stack(
+            K.Heading("Answers", first: true),
+            K.Switch("Let models think before answering", "Models that can think (like qwen3) first reason it through: slower, often better. Their thinking is folded away under each answer. You can also switch it with the Think button in the message box.",
+                s.Think, v => Store.Update(x => x.Think = v)),
+            K.Switch("Let the model name new chats", "After the first answer, the model gives the chat a short name (a second or two).", s.AutoTitle, v => Store.Update(x => x.AutoTitle = v)),
+            K.Switch("Let models use tools (calculator, date and time, Library search)", "Models that can use tools (like qwen3) work out sums with a calculator instead of guessing, know today's date, and can search the Library.",
+                s.Tools, v => Store.Update(x => x.Tools = v)),
+            K.Switch("Let models use this PC (files, programs, commands)", "They can look through your folders and files and see what's running, and, after you allow it each time, write or move files, put things in the Recycle Bin, run commands and open programs.",
+                s.PcAccess, v => Store.Update(x => x.PcAccess = v)),
+            K.Heading("Instructions"),
+            K.Card("Your instructions", "Every chat gets these first: things about you, or how you like answers (\"I'm a C# developer\", \"answer in British English\"). Leave it empty for none.", mine),
+            K.Card("Presets", "Instructions with a name, picked per chat with the Preset button in the message box.", presets));
+    }
 
-        // graphics memory
+    private UIElement OllamaSettings()
+    {
+        var s = Store.Current;
+        var url = new TextBox { Text = s.OllamaUrl, Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationName(url, "Ollama address");
+        var check = new Button { Content = "Check", Margin = new Thickness(8, 0, 0, 0) };
+        var checkResult = Muted("", 12.5, new Thickness(12, 0, 0, 0));
+        checkResult.VerticalAlignment = VerticalAlignment.Center;
+        check.Click += async (_, _) =>
+        {
+            var value = url.Text.Trim();
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
+            {
+                checkResult.Text = "That isn't a web address (like http://localhost:11434).";
+                return;
+            }
+            Store.Update(x => x.OllamaUrl = value);
+            checkResult.Text = "Checking…";
+            var version = await Ollama.VersionAsync();
+            checkResult.Text = version is null ? "Nothing answers there." : $"Ollama {version} answers.";
+            if (version is not null) await RefreshModelsAsync();
+        };
+        var urlRow = new StackPanel { Orientation = Orientation.Horizontal };
+        urlRow.Children.Add(url);
+        urlRow.Children.Add(check);
+        urlRow.Children.Add(checkResult);
         (string Label, string Value)[] keeps =
         [
             ("Free it right after each answer", "0"),
@@ -649,7 +661,7 @@ internal sealed partial class MainWindow : Window
         keep.SelectionChanged += (_, _) => { if (keep.SelectedIndex >= 0) Store.Update(x => x.KeepAlive = keeps[keep.SelectedIndex].Value); };
         var savingNote = Muted("", 12.5, new Thickness(0, 8, 0, 0));
         CheckBox? saving = null;
-        saving = Switch("Use less memory for long chats", Ollama.SavesMemory, async on =>
+        saving = DeckUpdates.SettingsKit.Switch("Use less memory for long chats", "Ollama's flash attention and 8-bit context memory: about half the memory for long chats and Code mode, with barely any difference in answers. It's a Windows setting for Ollama itself, so other apps using Ollama get it too. Switching restarts Ollama.", Ollama.SavesMemory, async on =>
         {
             saving!.IsEnabled = false;
             StopAnswer();
@@ -659,33 +671,23 @@ internal sealed partial class MainWindow : Window
             saving.IsEnabled = true;
             await ConnectAsync(start: false);
         });
-        AutomationName(saving, "Use less memory for long chats");
-        var memory = new StackPanel();
-        memory.Children.Add(keep);
-        saving.Margin = new Thickness(0, 14, 0, 0);
-        memory.Children.Add(saving);
-        memory.Children.Add(Muted("Ollama's flash attention and 8-bit context memory: about half the memory for long chats and Code mode, with barely any difference in answers. It's a Windows setting for Ollama itself, so other apps using Ollama get it too. Switching restarts Ollama.", 12.5, new Thickness(0, 6, 0, 0)));
-        memory.Children.Add(savingNote);
-        page.Children.Add(Card("Graphics memory", "How long the model stays in memory after an answer. While it's there, the next answer starts at once, but the graphics card has less room for games. Loading it again takes a few seconds. The Free memory button at the bottom of the window (and in the tray menu) frees it right away.", memory));
+        return K.Stack(
+            K.Heading("Ollama", first: true),
+            K.Card("Address", "Where ChatDeck finds Ollama. Leave it as it is unless Ollama runs on another PC.", urlRow),
+            K.Heading("Graphics memory"),
+            K.Card("Keep the model in memory", "How long the model stays in memory after an answer. While it's there, the next answer starts at once, but the graphics card has less room for games. Loading it again takes a few seconds. The Free memory button at the bottom of the window (and in the tray menu) frees it right away.", keep),
+            saving,
+            savingNote);
+    }
 
-        // Code mode
+    private UIElement CodeSettings()
+    {
         var claude = CodeMode.FindClaude();
         var claudeLine = Muted(claude is null ? CodeMode.NotInstalled : "Claude Code: " + claude, 12.5);
         if (claude is null) claudeLine.Foreground = R("Danger");
-        page.Children.Add(Card("Code mode",
+        return K.Stack(K.Heading("Code mode", first: true), K.Card("Claude Code",
             "Code mode opens Claude Code in a folder, running on a local model through Ollama, so it works without the internet. Small local models are much weaker than Claude and slow on a laptop GPU: good for simple edits and questions about files. The model and window are picked each time you open it.",
             claudeLine));
-
-        // this PC
-        var startup = Switch("Start ChatDeck with Windows (in the tray)", App.StartsWithWindows, v => App.StartsWithWindows = v);
-        var data = new Button { Content = "Open the data folder", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
-        data.Click += (_, _) => { try { Process.Start(new ProcessStartInfo(Paths.Data) { UseShellExecute = true }); } catch (Exception e) { Log.Write(e, "Open data folder"); } };
-        var pc = new StackPanel();
-        pc.Children.Add(startup);
-        pc.Children.Add(data);
-        page.Children.Add(Card("This PC", "Chats are saved as files in ChatDeck's data folder. Nothing is sent anywhere.", pc));
-
-        ShowPage("Settings", new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = page });
     }
 
     /// <summary>A settings card: a title, what it's about, then its controls.</summary>

@@ -410,7 +410,7 @@ internal sealed partial class MainWindow
         }
         menu.Items.Add(new Separator());
         var manage = new MenuItem { Header = "Manage presets…" };
-        manage.Click += (_, _) => ShowSettings();
+        manage.Click += (_, _) => ShowSettings("Chat");
         menu.Items.Add(manage);
         menu.IsOpen = true;
     }

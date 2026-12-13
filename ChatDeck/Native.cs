@@ -8,7 +8,7 @@ internal static class Native
     private const int DarkMode = 20, CornerPreference = 33, BorderColor = 34;
 
     /// <summary>Windows' dark title bar for a window.</summary>
-    public static void DarkTitleBar(IntPtr window) => Set(window, DarkMode, 1);
+    public static void DarkTitleBar(IntPtr window) => Set(window, DarkMode, DeckUpdates.Theme.TitleBarDark);
 
     /// <summary>Small rounded corners (Windows 11) and a border color (0x00BBGGRR).</summary>
     public static void RoundSmall(IntPtr window, int border)

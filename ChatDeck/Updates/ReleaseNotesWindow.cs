@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -244,9 +244,17 @@ public sealed class ReleaseNotesWindow : Window
         return template;
     }
 
+    /// <summary>The badge colors, light ones in the light look.</summary>
+    private static Color LightBadge(string hex) => !Theme.IsLight ? (Color)ColorConverter.ConvertFromString(hex) : (Color)ColorConverter.ConvertFromString(hex switch
+    {
+        "#3A3970" => "#E6E3FF", "#C3C0FF" => "#4B3FC4", "#A9A4FF" => "#6A5CFF",
+        "#4D3D16" => "#FFF1CC", "#F5C451" => "#8A5A00", "#F5B82E" => "#C98A00",
+        "#22FFFFFF" => "#14000000", _ => hex
+    });
+
     private static Brush Frozen(string hex)
     {
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        var brush = new SolidColorBrush(LightBadge(hex));
         brush.Freeze();
         return brush;
     }

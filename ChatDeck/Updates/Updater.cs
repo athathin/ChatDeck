@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -44,6 +44,7 @@ public static class Updater
         _dataFolder = dataFolder;
         // (DECK_UPDATE_TEST=1 lets a test copy with its own data folder update too, to try updates out)
         _enabled = enabled || Environment.GetEnvironmentVariable("DECK_UPDATE_TEST") == "1";
+        Theme.Load(dataFolder);
 
         if (args.FirstOrDefault(a => a.StartsWith(WaitArgument, StringComparison.Ordinal)) is { } wait &&
             int.TryParse(wait[WaitArgument.Length..], out var pid))
@@ -54,6 +55,8 @@ public static class Updater
     }
 
     public static string AppName => _app;
+    /// <summary>The app's settings and data folder.</summary>
+    public static string DataFolder => _dataFolder;
     public static string Repo => _repo;
 
     // ---------- settings (updates.json in the app's data folder) ----------
@@ -358,6 +361,7 @@ public static class Updater
     public static async void Start(Application app, string[] args, bool quiet, Action then)
     {
         _args = args;
+        Theme.Apply(app);
         if (RollBackIfBroken())
         {
             try { Restart(args); } catch { }
@@ -443,6 +447,22 @@ public static class Updater
     {
         try { Restart(_args); }
         catch { return; }
+        if (_quit is not null) _quit();
+        else Application.Current.Shutdown();
+    }
+
+    /// <summary>Starts the app again with its window open (no start-up arguments, e.g. after a new look is picked) and ends this
+    /// one.</summary>
+    public static void RestartFresh()
+    {
+        try { Restart([]); }
+        catch { return; }
+        Quit();
+    }
+
+    /// <summary>Ends the app the way it ends itself (its own exit when it gave one).</summary>
+    public static void Quit()
+    {
         if (_quit is not null) _quit();
         else Application.Current.Shutdown();
     }
