@@ -3,6 +3,15 @@
 What changed in each version of ChatDeck. The newest version is always on the
 [releases page](https://github.com/athathin/ChatDeck/releases/latest), and ChatDeck installs it by itself (Settings › System).
 
+## 0.2.1 (19 Dec 2026)
+
+Changed:
+- The theme changes at once: picking Dark, Light or Follow Windows in Settings › Appearance repaints every open window, the
+  title bars and the tray menu straight away, with no restart. Follow Windows also follows Windows while ChatDeck runs.
+
+Bug fixes:
+- In the light theme, code in answers was dark text on a near-black panel and couldn't be read. The code panel is light grey now.
+
 ## 0.2.0 (13 Dec 2026)
 
 New:

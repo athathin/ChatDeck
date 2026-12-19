@@ -1,10 +1,8 @@
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -26,6 +24,7 @@ public static class SettingsKit
     private static Window? _window;
     private static Action? _refresh;
     private static string? _last;
+    private static bool _following;
 
     /// <summary>Opens the settings window (or brings it up when it's open), on <paramref name="section"/> or the last one used.</summary>
     public static Window Show(Window? owner, string? section = null, params SettingsSection[] own)
@@ -35,6 +34,17 @@ public static class SettingsKit
             if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
             open.Activate();
             return open;
+        }
+
+        if (!_following)
+        {
+            // a new look: the cards are built again (their buttons' style comes from the theme); the rest has been swapped
+            _following = true;
+            Theme.Changed += () =>
+            {
+                _cardButton = null;
+                RefreshSoon();
+            };
         }
 
         var sections = own.ToList();
@@ -55,7 +65,7 @@ public static class SettingsKit
             Owner = shown ? owner : null, WindowStartupLocation = shown ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen
         };
         window.SetResourceReference(Window.BackgroundProperty, "Bg");
-        window.SourceInitialized += (_, _) => TitleBar(window);
+        window.SourceInitialized += (_, _) => Theme.TitleBar(window);
         window.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { window.Close(); e.Handled = true; } };
         window.Closed += (_, _) => { if (_window == window) { _window = null; _refresh = null; } };
 
@@ -113,6 +123,16 @@ public static class SettingsKit
 
     /// <summary>Builds the open section again (after a change that alters what it shows).</summary>
     public static void Refresh() => _refresh?.Invoke();
+
+    private static bool _refreshing;
+
+    /// <summary>The same once the click that asked for it is over (one rebuild for several asks).</summary>
+    private static void RefreshSoon()
+    {
+        if (_refreshing || _window is null) return;
+        _refreshing = true;
+        _window.Dispatcher.BeginInvoke(() => { _refreshing = false; _refresh?.Invoke(); });
+    }
 
     /// <summary>The settings window while it's open.</summary>
     public static Window? Open => _window;
@@ -216,29 +236,21 @@ public static class SettingsKit
     private static UIElement ThemeCards()
     {
         var row = new WrapPanel();
-        var note = Note("");
-        note.Margin = new Thickness(0, 12, 0, 0);
-        var restart = new Button { Content = "Restart now", MinWidth = 110, Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        if (Application.Current?.TryFindResource("AccentButton") is Style accent) restart.Style = accent;
-        restart.Click += (_, _) => Updater.RestartFresh();
-        void Say()
-        {
-            var changes = Theme.RestartChangesLook;
-            note.Text = changes ? $"The new look shows when {Updater.AppName} starts again." :
-                Theme.Mode == ThemeMode.System ? $"Uses Windows' app mode (Settings › Personalization › Colors), checked each time {Updater.AppName} starts." : "";
-            note.Visibility = note.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            restart.Visibility = changes ? Visibility.Visible : Visibility.Collapsed;
-        }
         foreach (var (mode, label) in new[] { (ThemeMode.Dark, "Dark"), (ThemeMode.Light, "Light"), (ThemeMode.System, "Follow Windows") })
         {
             var radio = Radio(label, Theme.Mode == mode);
             if (row.Children.Count > 0) radio.Margin = new Thickness(32, 0, 0, 0);
-            radio.Checked += (_, _) => { Theme.Save(mode); Say(); };
+            radio.Checked += (_, _) => { Theme.Save(mode); RefreshSoon(); };
             row.Children.Add(radio);
         }
-        var body = Stack(row, note, restart);
+        var body = Stack(row);
+        if (Theme.Mode == ThemeMode.System)
+        {
+            var note = Note("Uses Windows' app mode (Settings › Personalization › Colors) and changes with it.");
+            note.Margin = new Thickness(0, 12, 0, 0);
+            body.Children.Add(note);
+        }
         body.Margin = new Thickness(0, 12, 0, 0);
-        Say();
         return Stack(Heading("Colors", first: true), Card("Theme", null, body));
     }
 
@@ -502,17 +514,4 @@ public static class SettingsKit
     {
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
     }
-
-    private static void TitleBar(Window window)
-    {
-        try
-        {
-            var dark = Theme.TitleBarDark;
-            DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 20, ref dark, sizeof(int));
-        }
-        catch { }
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 }

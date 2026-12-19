@@ -136,7 +136,7 @@ internal static class Render
         panel.Children.Add(box);
         return new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0x10, 0x11, 0x16)),
+            Background = DeckUpdates.Theme.Brush("#101218"),   // (the code panel: near-black, or light grey in the light look)
             BorderBrush = MainWindow.R("Line"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
