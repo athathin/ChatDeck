@@ -189,6 +189,11 @@ public static class Theme
     // the color each swapped brush had before, so switching back gives exactly it again
     private static readonly ConditionalWeakTable<Brush, StrongBox<Color>> Before = new();
 
+    // WPF's own named brushes (Brushes.White, Transparent...): code that sets one means that color in both looks
+    // (white text on the accent, a QR code's white), so they stay; theme brushes are never these shared ones
+    private static readonly HashSet<Brush> Named = typeof(Brushes).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+        .Select(p => (Brush)p.GetValue(null)!).ToHashSet();
+
     /// <summary>Goes through every open window (and the menus and tips set on its parts) and swaps each color set in code
     /// (a brush read from the theme once, a color of the list) and each style taken from the old Theme.xaml by name.</summary>
     private static void Remap(Dictionary<Style, object> styles, ResourceDictionary? set)
@@ -227,6 +232,7 @@ public static class Theme
     /// <summary>The brush in the look now on screen, or null when it stays as it is.</summary>
     private static Brush? Swap(Brush brush)
     {
+        if (Named.Contains(brush)) return null;
         switch (brush)
         {
             case SolidColorBrush s:
