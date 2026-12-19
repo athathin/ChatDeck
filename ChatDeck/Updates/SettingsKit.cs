@@ -58,14 +58,25 @@ public static class SettingsKit
         sections.Add(new SettingsSection("System", "", SystemCards));
         sections.Add(new SettingsSection("Support", "", SupportCards));
 
+        // a normal window of its own (taskbar button, can go behind other windows, minimizes to the taskbar):
+        // owned only while it opens, to be centred on the app's window, then let go
         var shown = owner is { IsVisible: true };
         var window = new Window
         {
-            Title = $"{Updater.AppName} Settings", Width = 1000, Height = 700, MinWidth = 720, MinHeight = 460, ShowInTaskbar = !shown,
-            Owner = shown ? owner : null, WindowStartupLocation = shown ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen
+            Title = $"{Updater.AppName} Settings", Width = 1000, Height = 700, MinWidth = 720, MinHeight = 460, ShowInTaskbar = true,
+            Owner = shown ? owner : null, Icon = owner?.Icon,
+            WindowStartupLocation = shown ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen
         };
         window.SetResourceReference(Window.BackgroundProperty, "Bg");
         window.SourceInitialized += (_, _) => Theme.TitleBar(window);
+        window.Loaded += (_, _) => window.Owner = null;
+        if (owner is not null)
+        {
+            // it closes with the app's window, as it did while it was owned
+            EventHandler closeToo = (_, _) => window.Close();
+            owner.Closed += closeToo;
+            window.Closed += (_, _) => owner.Closed -= closeToo;
+        }
         window.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { window.Close(); e.Handled = true; } };
         window.Closed += (_, _) => { if (_window == window) { _window = null; _refresh = null; } };
 
