@@ -4,7 +4,6 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using ChatDeck.Services;
 using Block = ChatDeck.Services.Block;
-using Span = ChatDeck.Services.Span;
 
 namespace ChatDeck;
 

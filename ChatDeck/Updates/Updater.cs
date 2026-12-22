@@ -456,15 +456,6 @@ public static class Updater
         else Application.Current.Shutdown();
     }
 
-    /// <summary>Starts the app again with its window open (no start-up arguments, e.g. after a new look is picked) and ends this
-    /// one.</summary>
-    public static void RestartFresh()
-    {
-        try { Restart([]); }
-        catch { return; }
-        Quit();
-    }
-
     /// <summary>Ends the app the way it ends itself (its own exit when it gave one).</summary>
     public static void Quit()
     {
