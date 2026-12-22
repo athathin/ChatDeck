@@ -287,6 +287,8 @@ public static class Updater
 
     // ---------- installing ----------
 
+    private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
+
     /// <summary>Downloads the new version and swaps it in for the running file (renamed to .old). False: nothing changed.</summary>
     public static async Task<bool> InstallAsync(Update update, IProgress<double>? progress)
     {
@@ -297,17 +299,20 @@ public static class Updater
         try
         {
             var size = update.Size;
-            using (var response = await Http.GetAsync(update.Url, HttpCompletionOption.ResponseHeadersRead))
+            // a connection that goes quiet gives up: at start the app waits for this, and the client's own timeout ends with the headers
+            using var stall = new CancellationTokenSource(StallTimeout);
+            using (var response = await Http.GetAsync(update.Url, HttpCompletionOption.ResponseHeadersRead, stall.Token))
             {
                 response.EnsureSuccessStatusCode();
                 if (size <= 0) size = response.Content.Headers.ContentLength ?? 0;   // a check without the API doesn't know it
-                await using var source = await response.Content.ReadAsStreamAsync();
+                await using var source = await response.Content.ReadAsStreamAsync(stall.Token);
                 await using var target = File.Create(download);
                 var buffer = new byte[128 * 1024];
                 long done = 0;
                 int read;
-                while ((read = await source.ReadAsync(buffer)) > 0)
+                while ((read = await source.ReadAsync(buffer, stall.Token)) > 0)
                 {
+                    stall.CancelAfter(StallTimeout);
                     await target.WriteAsync(buffer.AsMemory(0, read));
                     done += read;
                     if (size > 0) progress?.Report((double)done / size);

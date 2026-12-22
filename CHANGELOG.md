@@ -3,6 +3,13 @@
 What changed in each version of ChatDeck. The newest version is always on the
 [releases page](https://github.com/athathin/ChatDeck/releases/latest), and ChatDeck installs it by itself (Settings › System).
 
+## 0.2.3 (22 Dec 2026)
+
+Fixed:
+- A command that starts a program no longer keeps the chat waiting until that program is closed.
+- An update whose download stalls no longer keeps ChatDeck from opening: after 30 seconds without any data it gives up, ChatDeck starts
+  as it is, and the update is tried again later.
+
 ## 0.2.2 (19 Dec 2026)
 
 Fixed:

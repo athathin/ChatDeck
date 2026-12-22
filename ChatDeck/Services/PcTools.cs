@@ -285,8 +285,10 @@ internal static class PcTools
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
         using var process = Process.Start(start) ?? throw new InvalidOperationException("PowerShell didn't start.");
-        var output = process.StandardOutput.ReadToEndAsync(cancel);
-        var errors = process.StandardError.ReadToEndAsync(cancel);
+        // read as it comes: a program the command started may keep the output open long after the command is done
+        StringBuilder output = new(), errors = new();
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        var pumps = Task.WhenAll(Pump(process.StandardOutput, output, reading.Token), Pump(process.StandardError, errors, reading.Token));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         var timedOut = false;
@@ -298,16 +300,28 @@ internal static class PcTools
             timedOut = true;
         }
         var text = new StringBuilder();
-        try
-        {
-            text.Append((await output).TrimEnd());
-            var err = (await errors).TrimEnd();
-            if (err.Length > 0) text.Append((text.Length > 0 ? "\n" : "") + "Errors:\n" + err);
-        }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { }
+        reading.CancelAfter(TimeSpan.FromSeconds(2));
+        await pumps;
+        cancel.ThrowIfCancellationRequested();
+        text.Append(output.ToString().TrimEnd());
+        var err = errors.ToString().TrimEnd();
+        if (err.Length > 0) text.Append((text.Length > 0 ? "\n" : "") + "Errors:\n" + err);
         if (timedOut) text.Append("\n(stopped after 60 seconds)");
         else text.Append((text.Length > 0 ? "\n" : "") + $"(exit code {process.ExitCode})");
         return Cut(text.ToString());
+    }
+
+    /// <summary>Reads until the end or until told to stop, keeping no more than could ever be shown.</summary>
+    private static async Task Pump(StreamReader from, StringBuilder into, CancellationToken stop)
+    {
+        var buffer = new char[4096];
+        try
+        {
+            int n;
+            while ((n = await from.ReadAsync(buffer.AsMemory(), stop)) > 0)
+                if (into.Length < MaxResult * 4) into.Append(buffer, 0, n);
+        }
+        catch (OperationCanceledException) { }
     }
 
     private static string Open(string target)
