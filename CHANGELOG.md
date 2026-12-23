@@ -3,6 +3,11 @@
 What changed in each version of ChatDeck. The newest version is always on the
 [releases page](https://github.com/athathin/ChatDeck/releases/latest), and ChatDeck installs it by itself (Settings › System).
 
+## 0.2.4 (23 Dec 2026)
+
+New:
+- Settings › System › Shortcuts: switches that put ChatDeck on the desktop and in the Start menu, or take it away again.
+
 ## 0.2.3 (22 Dec 2026)
 
 Fixed:

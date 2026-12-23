@@ -19,6 +19,8 @@ public sealed record SettingsSection(string Name, string Glyph, Func<UIElement> 
 /// </summary>
 public static class SettingsKit
 {
+    /// <summary>The app's own extra cleanup (e.g. Explorer menu entries), run once the user said yes to uninstalling. (DiskDeck addition.)</summary>
+    public static Action? BeforeUninstall;
     public const string DonateUrl = "https://www.paypal.com/paypalme/athathin";
 
     private static Window? _window;
@@ -342,6 +344,10 @@ public static class SettingsKit
         page.Children.Add(Switch("Show the release notes after an update", "Once, the first time the new version opens.",
             Updater.ShowReleaseNotes, v => Updater.ShowReleaseNotes = v));
 
+        page.Children.Add(Heading("Shortcuts"));
+        page.Children.Add(ShortcutSwitch("Desktop shortcut", $"Opens {app} from the desktop.", Shortcuts.Desktop));
+        page.Children.Add(ShortcutSwitch("Start menu shortcut", $"Puts {app} in the Start menu's list of apps, where Windows' search finds it too.", Shortcuts.StartMenu));
+
         page.Children.Add(Heading("Uninstall"));
         page.Children.Add(Card($"Remove {app} from this PC completely",
             AppDeckExe() is not null
@@ -349,6 +355,26 @@ public static class SettingsKit
                 : $"Moves {app}'s program folder to the Recycle Bin and takes away its start with Windows entry and shortcuts. You choose whether its settings and data go too.",
             null, CardButton($"Uninstall {app}…", () => Uninstall(_window), danger: true)));
         return page;
+    }
+
+    /// <summary>On while the app's shortcut is in the folder; it says why when Windows refuses the change.</summary>
+    private static CheckBox ShortcutSwitch(string title, string note, string folder)
+    {
+        var app = Updater.AppName;
+        var exe = Environment.ProcessPath!;
+        return Switch(title, note, Shortcuts.Exists(folder, app, exe), on =>
+        {
+            try
+            {
+                if (on) Shortcuts.Create(folder, app, exe);
+                else Shortcuts.Remove(folder, app, exe);
+            }
+            catch (Exception e)
+            {
+                System.Windows.MessageBox.Show($"The shortcut couldn't be {(on ? "made" : "removed")}: {e.Message}", app);
+                RefreshSoon();   // (the switch shows what's really there again)
+            }
+        });
     }
 
     // ---------- Support ----------
@@ -455,6 +481,7 @@ public static class SettingsKit
         window.Content = frame;
         window.ShowDialog();
         if (!yes) return;
+        try { BeforeUninstall?.Invoke(); } catch { /* the app's own extra cleanup: never blocks the uninstall */ }
 
         // start with Windows, shortcuts
         try
