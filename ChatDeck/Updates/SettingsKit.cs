@@ -23,6 +23,13 @@ public static class SettingsKit
     public static Action? BeforeUninstall;
     public const string DonateUrl = "https://www.paypal.com/paypalme/athathin";
 
+    /// <summary>An app that needs administrator rights for everything it can do: why, its "ask at start" setting, and how it starts again with them.</summary>
+    public sealed record AdminRights(string Why, Func<bool> Ask, Action<bool> SetAsk, Action Restart);
+    public static AdminRights? Rights;
+
+    /// <summary>The button's words, the same in every app.</summary>
+    public const string RestartAsAdmin = "Restart as administrator";
+
     private static Window? _window;
     private static Action? _refresh;
     private static string? _last;
@@ -292,7 +299,8 @@ public static class SettingsKit
     {
         var app = Updater.AppName;
         var page = new StackPanel();
-        page.Children.Add(Heading("Updates", first: true));
+        AddRights(page);
+        page.Children.Add(Heading("Updates", first: Rights is null));
         page.Children.Add(Switch($"Install updates automatically when {app} starts", $"New versions come from github.com/{Updater.Repo} (also checked once a day while {app} waits in the tray).",
             Updater.AutoUpdate, v => Updater.AutoUpdate = v));
 
@@ -305,7 +313,9 @@ public static class SettingsKit
             var found = await Updater.CheckAsync(TimeSpan.FromSeconds(20));
             if (found.Update is not { } update)
             {
-                status.Text = found.Failed ? "GitHub couldn't be reached. Try again later." : $"{app} {Updater.CurrentVersionText} is the latest version.";
+                status.Text = found.Failed ? "GitHub couldn't be reached. Try again later."
+                    : found.Unsigned is { } unsigned ? $"Version {Updater.VersionText(unsigned)} is on GitHub without the developer's signature, so it isn't installed. Try again later."
+                    : $"{app} {Updater.CurrentVersionText} is the latest version.";
                 check.IsEnabled = true;
                 return;
             }
@@ -361,7 +371,7 @@ public static class SettingsKit
     private static CheckBox ShortcutSwitch(string title, string note, string folder)
     {
         var app = Updater.AppName;
-        var exe = Environment.ProcessPath!;
+        var exe = Admin.HomeExe(app);
         return Switch(title, note, Shortcuts.Exists(folder, app, exe), on =>
         {
             try
@@ -375,6 +385,18 @@ public static class SettingsKit
                 RefreshSoon();   // (the switch shows what's really there again)
             }
         });
+    }
+
+    /// <summary>Whether the app asks for administrator rights when it starts, and a way to get them now.</summary>
+    private static void AddRights(StackPanel page)
+    {
+        if (Rights is not { } rights) return;
+        var app = Updater.AppName;
+        page.Children.Add(Heading("Administrator rights", first: true));
+        page.Children.Add(Switch($"Start {app} as administrator", $"{rights.Why} Windows asks each time; say No to run without them.", rights.Ask(), rights.SetAsk));
+        page.Children.Add(Admin.IsAdmin
+            ? Card($"{app} is running as administrator", null)
+            : Card($"{app} isn't running as administrator", "Some of what it does isn't available now.", null, CardButton(RestartAsAdmin, rights.Restart)));
     }
 
     // ---------- Support ----------
@@ -416,7 +438,7 @@ public static class SettingsKit
         if (Updater.AppName.StartsWith("AppDeck", StringComparison.OrdinalIgnoreCase)) return null;   // (AppDeck, and its Beta, uninstall themselves)
         try
         {
-            var parent = Path.GetDirectoryName(Path.GetDirectoryName(Environment.ProcessPath!));
+            var parent = Path.GetDirectoryName(Path.GetDirectoryName(Admin.HomeExe(Updater.AppName)));
             var exe = parent is null ? null : Path.Combine(parent, "AppDeck", "AppDeck.exe");
             return exe is not null && File.Exists(exe) ? exe : null;
         }
@@ -431,16 +453,14 @@ public static class SettingsKit
         {
             try
             {
-                var info = new ProcessStartInfo(appDeck) { UseShellExecute = false };
-                info.ArgumentList.Add("--uninstall");
-                info.ArgumentList.Add(Updater.AppName);
-                Process.Start(info);
+                if (Admin.IsAdmin) Admin.StartAsUser(appDeck, "--uninstall " + Updater.AppName);   // (it isn't given this app's rights)
+                else Process.Start(new ProcessStartInfo(appDeck, "--uninstall " + Updater.AppName) { UseShellExecute = false })?.Dispose();
                 return;
             }
             catch { /* AppDeck didn't start: uninstall here */ }
         }
 
-        var exe = Environment.ProcessPath!;
+        var exe = Admin.HomeExe(Updater.AppName);
         var folder = Path.GetDirectoryName(exe)!;
         var ownFolder = string.Equals(Path.GetFileName(folder), Updater.AppName, StringComparison.OrdinalIgnoreCase);
         var data = Updater.DataFolder;
@@ -501,9 +521,11 @@ public static class SettingsKit
                      "Add-Type -AssemblyName Microsoft.VisualBasic; " +
                      (ownFolder ? $"{fs}::DeleteDirectory({Q(folder)}, 'OnlyErrorDialogs', 'SendToRecycleBin'); " : $"{fs}::DeleteFile({Q(exe)}, 'OnlyErrorDialogs', 'SendToRecycleBin'); ") +
                      (alsoData?.IsChecked == true ? $"{fs}::DeleteDirectory({Q(data)}, 'OnlyErrorDialogs', 'SendToRecycleBin')" : "");
+        if (Admin.IsAdmin && File.Exists(Admin.ProtectedExe(Updater.AppName)))
+            script += $"; Remove-Item -LiteralPath {Q(Admin.ProtectedFolder(Updater.AppName))} -Recurse -Force";
         try
         {
-            var info = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() };
+            var info = new ProcessStartInfo(Admin.PowerShell) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory };
             foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script }) info.ArgumentList.Add(a);
             Process.Start(info);
         }

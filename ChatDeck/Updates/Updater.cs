@@ -20,7 +20,7 @@ namespace DeckUpdates;
 /// <item>the new version has to start: one that fails to is replaced by the previous file again and not offered again;</item>
 /// <item>after an update the release notes window shows what changed, once (unless turned off).</item>
 /// </list>
-/// The release file is "&lt;App&gt;-win-x64.exe" (see the repo's .github/workflows/release.yml). Only github.com is reached.
+/// The release file is "&lt;App&gt;-win-x64.exe" with its signature next to it (see Signing.cs). Only github.com is reached.
 /// </summary>
 public static class Updater
 {
@@ -161,10 +161,11 @@ public static class Updater
 
     // ---------- looking for a new version ----------
 
-    public sealed record Update(Version Version, string Url, long Size, string? Sha256, string? Notes, DateTimeOffset? Date);
+    public sealed record Update(Version Version, string Url, long Size, string? Sha256, string? Notes, DateTimeOffset? Date, string? Signature = null);
 
-    /// <summary>What a check found: a version to install, or none; <see cref="Failed"/> when GitHub couldn't be asked.</summary>
-    public sealed record CheckResult(Update? Update, bool Failed);
+    /// <summary>What a check found: a version to install, or none; <see cref="Failed"/> when GitHub couldn't be asked, <see cref="Unsigned"/>
+    /// = a version that is there without the developer's signature: it isn't installed.</summary>
+    public sealed record CheckResult(Update? Update, bool Failed, Version? Unsigned = null);
 
     private static HttpClient CreateClient()
     {
@@ -202,7 +203,7 @@ public static class Updater
                 string? sha = null;
                 if (asset.TryGetProperty("digest", out var digest) && digest.GetString() is { } d && d.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
                     sha = d["sha256:".Length..];
-                return new CheckResult(new Update(latest, url, asset.GetProperty("size").GetInt64(), sha, notes, PublishedDate(root)), false);
+                return await SignedAsync(new Update(latest, url, asset.GetProperty("size").GetInt64(), sha, notes, PublishedDate(root)), cancel.Token);
             }
             return new CheckResult(null, true);
         }
@@ -210,6 +211,25 @@ public static class Updater
         {
             return new CheckResult(null, true);
         }
+    }
+
+    /// <summary>The update with its signature, when that is the developer's for this app, version and file.</summary>
+    private static async Task<CheckResult> SignedAsync(Update update, CancellationToken cancel)
+    {
+        update = update with { Signature = await SignatureAsync(update.Url, cancel) };
+        return IsSigned(update) ? new CheckResult(update, false) : new CheckResult(null, false, update.Version);
+    }
+
+    private static bool IsSigned(Update update) =>
+        update.Sha256 is { } sha && Signing.IsValid(_app, VersionText(update.Version), AssetName, sha, update.Signature);
+
+    /// <summary>The text of the .sig file next to a release's file; null when it has none. Throws when GitHub can't be reached.</summary>
+    internal static async Task<string?> SignatureAsync(string url, CancellationToken cancel)
+    {
+        using var response = await Http.GetAsync(url + Signing.Extension, HttpCompletionOption.ResponseHeadersRead, cancel);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        return response.Content.Headers.ContentLength is <= 1024 ? await response.Content.ReadAsStringAsync(cancel) : null;
     }
 
     /// <summary>The notes and date of the running version's release (Settings › Release notes). Null when they can't be read.</summary>
@@ -243,10 +263,10 @@ public static class Updater
 
     /// <summary>
     /// The newest release from github.com/…/releases/latest (it redirects to the release's tag) and its notes from the
-    /// project's CHANGELOG.md (the release notes are made from it). No size or checksum here: the download is checked against
-    /// the size the download itself announces.
+    /// project's CHANGELOG.md (the release notes are made from it). The checksum comes from the release page's file list; the
+    /// size isn't there, so the download is checked against the one it announces itself.
     /// </summary>
-    private static async Task<CheckResult> CheckWithoutApiAsync(CancellationToken cancel)
+    internal static async Task<CheckResult> CheckWithoutApiAsync(CancellationToken cancel)
     {
         try
         {
@@ -257,14 +277,32 @@ public static class Updater
             var tag = Uri.UnescapeDataString(location[(at + "/releases/tag/".Length)..]);
             if (!IsUpdate(tag, CurrentVersion, out var latest)) return new CheckResult(null, false);
             if (LoadState().SkipVersion == VersionText(latest)) return new CheckResult(null, false);
+            var digest = PageDigestAsync(_repo, tag, AssetName, cancel);
             var notes = await ChangelogNotesAsync(VersionText(latest), cancel);
+            if (await digest is not { } sha) return new CheckResult(null, true);   // never installed unchecked
             if (notes is { Length: > 3000 }) notes = notes[..3000] + "…";
-            return new CheckResult(new Update(latest, $"https://github.com/{_repo}/releases/download/{Uri.EscapeDataString(tag)}/{AssetName}", 0, null, notes, null), false);
+            return await SignedAsync(new Update(latest, $"https://github.com/{_repo}/releases/download/{Uri.EscapeDataString(tag)}/{AssetName}", 0, sha, notes, null), cancel);
         }
         catch
         {
             return new CheckResult(null, true);
         }
+    }
+
+    /// <summary>The SHA-256 GitHub lists for a release's file, from the release page's own file list (no API limit); null when it can't be read.</summary>
+    internal static async Task<string?> PageDigestAsync(string repo, string tag, string asset, CancellationToken cancel)
+    {
+        try { return DigestFrom(await Pages.GetStringAsync($"https://github.com/{repo}/releases/expanded_assets/{Uri.EscapeDataString(tag)}", cancel), asset); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { return null; }
+    }
+
+    /// <summary>The checksum on the file's own row of that list: the first one after its download link and before the next file's.</summary>
+    internal static string? DigestFrom(string page, string asset)
+    {
+        var row = System.Text.RegularExpressions.Regex.Match(page,
+            $@"href=""[^""]*/releases/download/[^""/]+/{System.Text.RegularExpressions.Regex.Escape(asset)}""(?:(?!href="").)*?sha256:([0-9a-fA-F]{{64}})",
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+        return row.Success ? row.Groups[1].Value : null;
     }
 
     /// <summary>A version's section of the project's CHANGELOG.md on GitHub; null when it can't be read.</summary>
@@ -293,7 +331,7 @@ public static class Updater
     public static async Task<bool> InstallAsync(Update update, IProgress<double>? progress)
     {
         var exe = Environment.ProcessPath;
-        if (exe is null) return false;
+        if (exe is null || !IsSigned(update)) return false;   // only what the developer signed is installed
         var download = exe + ".new";
         var backup = exe + ".old";
         try
@@ -320,7 +358,6 @@ public static class Updater
             }
 
             if (size <= 0 || new FileInfo(download).Length != size) throw new IOException("The download is incomplete.");
-            if (update.Sha256 is not null)
             {
                 await using var file = File.OpenRead(download);
                 if (!Convert.ToHexString(await SHA256.HashDataAsync(file)).Equals(update.Sha256, StringComparison.OrdinalIgnoreCase))
