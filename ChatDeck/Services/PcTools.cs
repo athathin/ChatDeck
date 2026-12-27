@@ -87,7 +87,7 @@ internal static class PcTools
     {
         "write_file" => (File.Exists(Full(arg("path"))) ? "Overwrite this file?" : "Create this file?", Full(arg("path")) + "\n\n" + Cut(arg("content"), 1500)),
         "move_path" => ("Move this?", Full(arg("from")) + "\n→ " + Full(arg("to"))),
-        "delete_path" => ("Move this to the Recycle Bin?", Full(arg("path"))),
+        "delete_path" => NoBin(Full(arg("path"))) is { } why ? ("Delete this for good?", Full(arg("path")) + "\n\n" + why) : ("Move this to the Recycle Bin?", Full(arg("path"))),
         "make_folder" => ("Create this folder?", Full(arg("path"))),
         "run_command" => ("Run this command?", arg("command")),
         "open" => ("Open this?", arg("target")),
@@ -253,12 +253,14 @@ internal static class PcTools
         return $"Moved {from} to {to}.";
     }
 
+    private static string? NoBin(string path) => DeckUpdates.RecycleBin.WhyNot(path, File.Exists(path) ? new FileInfo(path).Length : 0);
+
     private static string Delete(string path)
     {
-        var options = (Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-        if (File.Exists(path)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, options.Item1, options.Item2);
-        else if (Directory.Exists(path)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path, options.Item1, options.Item2);
-        else return $"There is nothing at {path}.";
+        if (!File.Exists(path) && !Directory.Exists(path)) return $"There is nothing at {path}.";
+        var forGood = NoBin(path) is not null;   // (the card said so)
+        if (!DeckUpdates.RecycleBin.Delete(path, forGood)) return $"{path} wasn't deleted (it may be in use, or the user said no).";
+        if (forGood) return $"Deleted {path} for good.";
         return $"Moved {path} to the Recycle Bin (it can be restored from there).";
     }
 

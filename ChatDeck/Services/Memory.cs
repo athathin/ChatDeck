@@ -34,7 +34,7 @@ internal static class Memory
             var path = FilePath;
             if (_loaded is { } l && l.Path == path) return l.Items;
             var items = new List<MemoryItem>();
-            try { if (File.Exists(path)) items = JsonSerializer.Deserialize<List<MemoryItem>>(File.ReadAllText(path)) ?? []; }
+            try { if (File.Exists(path)) items = DeckUpdates.SafeFile.Load(path, f => JsonSerializer.Deserialize<List<MemoryItem>>(File.ReadAllText(f))) ?? []; }
             catch (Exception e) { Log.Write(e, "Memory"); }
             _loaded = (path, items);
             return items;

@@ -107,7 +107,7 @@ internal static partial class Library
             var items = new List<LibraryItem>();
             try
             {
-                if (System.IO.File.Exists(FilePath)) items = JsonSerializer.Deserialize<List<LibraryItem>>(System.IO.File.ReadAllText(FilePath)) ?? [];
+                if (System.IO.File.Exists(FilePath)) items = DeckUpdates.SafeFile.Load(FilePath, f => JsonSerializer.Deserialize<List<LibraryItem>>(System.IO.File.ReadAllText(f))) ?? [];
             }
             catch (Exception e) { Log.Write(e, "Read library"); }
             _loaded = (dir, items);

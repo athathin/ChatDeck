@@ -108,7 +108,7 @@ internal static class Store
         try
         {
             if (File.Exists(Paths.Settings))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(Paths.Settings)) ?? new Settings();
+                return DeckUpdates.SafeFile.Load(Paths.Settings, f => JsonSerializer.Deserialize<Settings>(File.ReadAllText(f))) ?? new Settings();
         }
         catch (Exception e) { Log.Write(e, "Settings"); }
         return new Settings();

@@ -132,6 +132,20 @@ internal sealed class QuickWindow : Window
             Hide();
             return;
         }
+        Open();
+    }
+
+    /// <summary>Shows the box with a question another program was given, and answers it.</summary>
+    public void Answer(string question)
+    {
+        if (question.Trim().Length == 0) return;
+        _input.Text = question.Trim();
+        Open();
+        _ = AskAsync();
+    }
+
+    private void Open()
+    {
         // placed once shown (the screen's scale is known then), seen only after
         Opacity = 0;
         Show();

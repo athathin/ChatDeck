@@ -15,11 +15,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (FolderWindow.Asked(args)) return 0;
         Updater.Init("ChatDeck", Paths.Data, args, enabled: Environment.GetEnvironmentVariable("CHATDECK_DATA") is not { Length: > 0 });
 
         if (args.Contains("--quit", StringComparer.OrdinalIgnoreCase)) { QuitRunning(); return 0; }
         // a check that speech-to-text works in this build: "ChatDeck.exe --transcribe in.wav out.txt" (16 kHz mono 16-bit WAV)
         if (args.Length == 3 && args[0] == "--transcribe") return TranscribeFile(args[1], args[2]);
+
+        var asked = Asked.Is(args);   // "--ask <question>"
+        if (asked) Asked.Leave(args);
 
         // one ChatDeck per Windows user and data folder: a second start only brings the first one's window up
         // (a test copy with its own CHATDECK_DATA runs next to the user's)
@@ -33,12 +37,12 @@ internal static class Program
         catch (AbandonedMutexException) { first = true; }
         if (!first)
         {
-            show.Set();
+            if (!asked) show.Set();
             return 0;
         }
         try
         {
-            new App(startHidden: args.Contains("--tray", StringComparer.OrdinalIgnoreCase), show).Run();
+            new App(startHidden: asked || args.Contains("--tray", StringComparer.OrdinalIgnoreCase), show).Run();
         }
         finally { mutex.ReleaseMutex(); }
         return 0;
@@ -106,7 +110,7 @@ internal sealed class App : Application
         base.OnStartup(e);
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/ChatDeck;component/Theme.xaml") });
         // a new version installs first (and restarts as it); otherwise the start goes on
-        Updater.Start(this, e.Args, quiet: _startHidden, then: Begin);
+        Updater.Start(this, Asked.Rest(e.Args), quiet: _startHidden, then: Begin);
     }
 
     private void Begin()
@@ -134,6 +138,7 @@ internal sealed class App : Application
 
         CreateTray();
         _quick = new QuickWindow(chat => { ShowWindow(); _window?.OpenChat(chat); });
+        Asked.Watch(Dispatcher, args => _quick?.Answer(string.Join(' ', args.Skip(1))));
         try
         {
             _hotkey = new Hotkey(() => _quick?.Toggle());

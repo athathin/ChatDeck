@@ -86,7 +86,7 @@ public static class Updater
         try
         {
             Directory.CreateDirectory(_dataFolder);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Current));
+            SafeFile.Write(SettingsPath, JsonSerializer.Serialize(Current));
         }
         catch { }
     }
@@ -463,6 +463,7 @@ public static class Updater
             if (TakeWhatsNew() is { } news) ShowNotes(window, news.Version, news.Date, news.Notes, afterUpdate: true);
         };
         timer.Start();
+        if (Application.Current is { } app) app.Exit += (_, e) => { if (main() is not null) Exited(e.ApplicationExitCode); };
 
         Daily.Tick += async (_, _) =>
         {
@@ -542,7 +543,7 @@ public static class Updater
         try
         {
             Directory.CreateDirectory(_dataFolder);
-            File.WriteAllText(StatePath, JsonSerializer.Serialize(state));
+            SafeFile.Write(StatePath, JsonSerializer.Serialize(state));
         }
         catch { }
     }
@@ -571,6 +572,12 @@ public static class Updater
             return true;
         }
         catch { return false; }
+    }
+
+    /// <summary>The app was opened and closed again in the normal way (maybe within the 15 s): this version works.</summary>
+    internal static void Exited(int code)
+    {
+        if (code == 0) MarkHealthy();
     }
 
     private static void MarkHealthy()

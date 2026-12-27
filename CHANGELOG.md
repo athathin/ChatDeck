@@ -3,6 +3,16 @@
 What changed in each version of ChatDeck. The newest version is always on the
 [releases page](https://github.com/athathin/ChatDeck/releases/latest), and ChatDeck installs it by itself (Settings › System).
 
+## 0.2.7 (27 Dec 2026)
+
+New:
+- Folders and "Show in folder" open in the program you use for folders, if that isn't File Explorer.
+- `ChatDeck.exe --ask <question>` opens Quick ask with a question and answers it, for shortcuts and other programs.
+
+Fixed:
+- A settings or data file that another program holds open for a moment no longer makes ChatDeck start empty, and a damaged one is kept as a copy.
+- Files that a drive has no Recycle Bin for are no longer deleted for good without asking.
+
 ## 0.2.5 (24 Dec 2026)
 
 Security:

@@ -201,7 +201,7 @@ internal sealed partial class MainWindow
         try
         {
             Export.Save(chat, dialog.FileName);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{dialog.FileName}\"") { UseShellExecute = true });
+            DeckUpdates.FolderWindow.Show(dialog.FileName);
         }
         catch (Exception e)
         {

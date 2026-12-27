@@ -509,7 +509,7 @@ internal sealed partial class MainWindow : Window
         _right.Children.Add(page);
     }
 
-    /// <summary>The settings window (the same in every Deck app), on <paramref name="section"/> or the last one used.</summary>
+    /// <summary>The settings window (the same in every Deck app), on the page used last.</summary>
     private void ShowSettings() => ShowSettings(null);
 
     private void ShowSettings(string? section) => DeckUpdates.SettingsKit.Show(this, section,
